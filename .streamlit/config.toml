@@ -1,0 +1,45 @@
+[server]
+address = "localhost"
+enableStaticServing = true
+
+[client]
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+font = "JetBrains Mono"
+codeFont = "JetBrains Mono"
+baseRadius = "6px"
+showWidgetBorder = true
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/jetbrains-mono-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/jetbrains-mono-latin-500-normal.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/jetbrains-mono-latin-700-normal.woff2"
+weight = 700
+
+[theme.dark]
+primaryColor = "#4c9aff"
+backgroundColor = "#0f1011"
+secondaryBackgroundColor = "#16181a"
+textColor = "#e8e9ea"
+borderColor = "#272a2d"
+
+[theme.light]
+primaryColor = "#1565d8"
+backgroundColor = "#fafafa"
+secondaryBackgroundColor = "#f0f1f3"
+textColor = "#17191c"
+borderColor = "#e3e5e8"

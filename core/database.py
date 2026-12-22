@@ -1,0 +1,75 @@
+"""Conexão com o SQLite e criação das tabelas."""
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+from core.config import DB_PATH
+
+# Cada item é uma versão do banco. Para mudar o banco no futuro,
+# acrescente um novo item no fim da lista; nunca edite os anteriores.
+MIGRATIONS = [
+    """
+    CREATE TABLE products (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT '',
+        subcategory TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        features TEXT NOT NULL DEFAULT '',
+        price_cents INTEGER,
+        affiliate_link TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE TABLE projects (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'rascunho'
+            CHECK (status IN ('rascunho', 'em_producao', 'aguardando_revisao',
+                              'aprovado', 'pronto', 'publicado')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE TABLE videos (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        file_path TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'aguardando_revisao'
+            CHECK (status IN ('aguardando_revisao', 'aprovado', 'pronto', 'publicado')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE TABLE metrics (
+        video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+        views INTEGER NOT NULL DEFAULT 0,
+        likes INTEGER NOT NULL DEFAULT 0,
+        comments INTEGER NOT NULL DEFAULT 0,
+        shares INTEGER NOT NULL DEFAULT 0,
+        clicks INTEGER NOT NULL DEFAULT 0,
+        sales INTEGER NOT NULL DEFAULT 0,
+        commission_cents INTEGER NOT NULL DEFAULT 0
+    );
+    """,
+]
+
+
+@contextmanager
+def connect(db_path: Path = DB_PATH):
+    """Abre o banco, salva se der certo, desfaz se der erro e sempre fecha."""
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def init_db(db_path: Path = DB_PATH) -> None:
+    """Cria o banco ou aplica as migrações que faltam, sem apagar dados."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with connect(db_path) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+            conn.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
