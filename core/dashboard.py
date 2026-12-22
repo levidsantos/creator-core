@@ -1,11 +1,10 @@
 """Consultas do dashboard."""
 from pathlib import Path
 
-from core.config import DB_PATH
 from core.database import connect
 
 
-def get_counts(db_path: Path = DB_PATH) -> dict:
+def get_counts(db_path: Path | None = None) -> dict:
     with connect(db_path) as conn:
         row = conn.execute(
             """
@@ -20,7 +19,7 @@ def get_counts(db_path: Path = DB_PATH) -> dict:
     return dict(row)
 
 
-def get_history(limit: int = 10, db_path: Path = DB_PATH) -> list[dict]:
+def get_history(limit: int = 10, db_path: Path | None = None) -> list[dict]:
     with connect(db_path) as conn:
         rows = conn.execute(
             """
@@ -33,7 +32,7 @@ def get_history(limit: int = 10, db_path: Path = DB_PATH) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def get_metrics(db_path: Path = DB_PATH) -> dict:
+def get_metrics(db_path: Path | None = None) -> dict:
     fields = ("views", "likes", "comments", "shares", "clicks", "sales", "commission_cents")
     columns = ", ".join(f"COALESCE(SUM({f}), 0) AS {f}" for f in fields)
     with connect(db_path) as conn:

@@ -4,10 +4,12 @@ if not exist ".venv\Scripts\python.exe" (
     echo Criando o ambiente Python...
     python -m venv .venv || goto erro
 )
-if not exist ".venv\instalado.txt" (
-    echo Instalando dependencias. Precisa de internet so na primeira vez...
+rem Reinstala somente quando o requirements.txt mudar.
+fc /b requirements.txt ".venv\instalado.txt" >nul 2>&1
+if errorlevel 1 (
+    echo Instalando dependencias. Precisa de internet...
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto erro
-    echo ok> ".venv\instalado.txt"
+    copy /y requirements.txt ".venv\instalado.txt" >nul
 )
 ".venv\Scripts\python.exe" -m streamlit run app\main.py
 if errorlevel 1 goto erro

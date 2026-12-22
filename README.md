@@ -25,7 +25,7 @@ Tema: menu **⋮** (canto superior direito) > **System**, **Light** ou **Dark**.
 ## Fases
 
 - [x] 1. Fundação e dashboard
-- [ ] 2. Produtos e coleções
+- [x] 2. Produtos e coleções
 - [ ] 3. Projetos e roteiros
 - [ ] 4. Vídeos (começando por um teste curto de renderização)
 - [ ] 5. Biblioteca, calendário, resultados e backups
