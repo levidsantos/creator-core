@@ -103,6 +103,8 @@ def render(image_path: Path, title: str, output: Path) -> Path:
 if __name__ == "__main__":
     image = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "tests" / "amostra" / "mouse.png"
     title = sys.argv[2] if len(sys.argv) > 2 else "Mouse Gamer Attack Shark X11"
+    if not image.exists():
+        sys.exit('Informe uma imagem: python -m core.video_test "caminho\\da\\foto.jpg" "Nome"')
     start = time.perf_counter()
     path = render(image, title, OUTPUT_DIR / "teste" / "video.mp4")
     print(f"Vídeo pronto em {time.perf_counter() - start:.1f} s: {path}")

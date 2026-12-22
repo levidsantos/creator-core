@@ -67,6 +67,17 @@ MIGRATIONS = [
         PRIMARY KEY (collection_id, product_id)
     );
     """,
+    """
+    ALTER TABLE projects ADD COLUMN theme TEXT NOT NULL DEFAULT '';
+    ALTER TABLE projects ADD COLUMN format TEXT NOT NULL DEFAULT 'lista';
+    ALTER TABLE projects ADD COLUMN script TEXT NOT NULL DEFAULT '';
+    CREATE TABLE project_products (
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (project_id, product_id)
+    );
+    """,
 ]
 
 

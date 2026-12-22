@@ -32,8 +32,8 @@ def coming_soon(title: str, phase: int):
 pages = [st.Page("views/dashboard.py", title="Dashboard", icon=":material/dashboard:", default=True)]
 pages.append(st.Page("views/products.py", title="Produtos", url_path="produtos", icon=":material/inventory_2:"))
 pages.append(st.Page("views/collections.py", title="Coleções", url_path="colecoes", icon=":material/folder:"))
+pages.append(st.Page("views/projects.py", title="Projetos", url_path="projetos", icon=":material/movie:"))
 for title, url, icon, phase in [
-    ("Projetos", "projetos", "movie", 3),
     ("Biblioteca", "biblioteca", "video_library", 5),
     ("Calendário", "calendario", "calendar_month", 5),
     ("Resultados", "resultados", "bar_chart", 5),
