@@ -1,5 +1,6 @@
 """Transforma um projeto em MP4 vertical. Aqui ficam o estilo A e a codificação."""
 import re
+import shutil
 import subprocess
 import tempfile
 from datetime import datetime
@@ -275,20 +276,19 @@ def _save(project, scenes, transition, music, volume, on_progress, voice_track, 
         encode(scenes, partial, transition, music, volume, on_progress, voice_track,
                narration_volume)
         partial.replace(video)
-    finally:
-        partial.unlink(missing_ok=True)
-        if not video.exists():
-            folder.rmdir()
-    products = pj.get_items(project_id)
-    script = pj.load_script(project)
-    (folder / "roteiro.txt").write_text(
-        "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
-    (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
-    still(scenes[1 % len(scenes)]).save(folder / "thumbnail.png")
-    with connect() as conn:
-        conn.execute("INSERT INTO videos (project_id, file_path, style, products) VALUES (?, ?, ?, ?)",
-                     (project_id, str(video), STYLES[style], ", ".join(p["name"] for p in products)))
-        conn.execute("UPDATE projects SET status = 'aguardando_revisao' WHERE id = ?", (project_id,))
+        products = pj.get_items(project_id)
+        script = pj.load_script(project)
+        (folder / "roteiro.txt").write_text(
+            "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
+        (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
+        still(scenes[1 % len(scenes)]).save(folder / "thumbnail.png")
+        with connect() as conn:
+            conn.execute("INSERT INTO videos (project_id, file_path, style, products) VALUES (?, ?, ?, ?)",
+                         (project_id, str(video), STYLES[style], ", ".join(p["name"] for p in products)))
+            conn.execute("UPDATE projects SET status = 'aguardando_revisao' WHERE id = ?", (project_id,))
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)  # não deixa vídeo sem registro
+        raise
     return video
 
 

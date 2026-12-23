@@ -1,6 +1,7 @@
 """Regras de produtos: validação, cadastro, busca, imagens e CSV."""
 import csv
 import io
+import json
 import re
 import shutil
 import unicodedata
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from core import config
+from core import config, narration
 from core.database import connect
 
 TEXT_FIELDS = ("name", "category", "subcategory", "description", "features",
@@ -89,9 +90,29 @@ def update_product(product_id: int, data: dict) -> None:
         conn.execute(f"UPDATE products SET {changes} WHERE id = ?", [*product.values(), product_id])
 
 
+def _forget_scenes(conn, key: str) -> list[int]:
+    """Tira dos roteiros as falas do produto. O número dele pode ser reaproveitado
+    pelo próximo cadastro, que não pode herdar texto nem gravação."""
+    rows = conn.execute("SELECT id, script FROM projects WHERE script <> ''").fetchall()
+    for row in rows:
+        try:
+            scenes = json.loads(row["script"])
+        except json.JSONDecodeError:
+            continue
+        kept = [s for s in scenes if s["key"] != key]
+        if len(kept) < len(scenes):
+            conn.execute("UPDATE projects SET script = ? WHERE id = ?",
+                         (json.dumps(kept, ensure_ascii=False), row["id"]))
+    return [r["id"] for r in conn.execute("SELECT id FROM projects")]
+
+
 def delete_product(product_id: int) -> None:
+    key = f"product-{product_id}"
     with connect() as conn:
         conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
+        projects = _forget_scenes(conn, key)
+    for project_id in projects:
+        narration.delete(project_id, key)
     shutil.rmtree(image_dir(product_id), ignore_errors=True)
 
 
@@ -194,6 +215,10 @@ def import_csv(content: bytes) -> tuple[int, int]:
         text = content.decode("cp1252", errors="replace")
     header = text.split("\n", 1)[0]
     delimiter = ";" if header.count(";") >= header.count(",") else ","
+    try:
+        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+    except csv.Error as error:
+        raise ValueError(f"Não foi possível ler o CSV: {error}") from None
     reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
     names = [fold(n or "").strip() for n in reader.fieldnames or []]
     if "nome" not in names:

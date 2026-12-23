@@ -4,6 +4,7 @@ from core import collection_manager as cm
 from core import product_manager as pm
 from core import project_manager as pj
 from core import script_generator as sg
+from core import video_library as lib
 from ui import flash, md, show_flash
 from video_section import video_section
 
@@ -17,8 +18,9 @@ def open_project(project_id: int | None) -> None:
 
 @st.dialog("Excluir projeto")
 def confirm_delete(project: dict) -> None:
-    st.write(f"Excluir **{md(project['title'])}**, o roteiro e os vídeos registrados? "
-             "Os produtos continuam cadastrados.")
+    st.write(f"Excluir **{md(project['title'])}**? Somem o roteiro, as gravações e, na Biblioteca, "
+             "os vídeos deste projeto com os resultados deles. Os produtos continuam cadastrados e "
+             "os arquivos já gerados ficam na pasta output.")
     if st.button("Excluir projeto", type="primary"):
         pj.delete_project(project["id"])
         flash("Projeto excluído.")
@@ -63,7 +65,7 @@ def list_screen() -> None:
             info, actions = st.columns([3, 2], vertical_alignment="center")
             info.markdown(f"**{md(project['title'])}**")
             info.caption(f"{pj.FORMATS[project['format']]} · {project['items']} produto(s) · "
-                         f"{project['status'].replace('_', ' ')}")
+                         f"{lib.STATUSES.get(project['status'], 'Rascunho')}")
             first, second, third = actions.columns(3)
             key = project["id"]
             if first.button("Abrir", key=f"open_{key}", width="stretch"):

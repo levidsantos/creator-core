@@ -18,7 +18,8 @@ try:
 except (sqlite3.Error, OSError) as error:
     st.error(
         "Não foi possível abrir o banco de dados. Feche outros programas que "
-        f"usem a pasta data e recarregue a página. Detalhe: {error}"
+        f"usem a pasta data e recarregue a página. Se continuar, há cópias do banco em data/backups. "
+        f"Detalhe: {error}"
     )
     st.stop()
 
