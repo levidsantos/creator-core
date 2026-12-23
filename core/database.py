@@ -91,6 +91,12 @@ MIGRATIONS = [
         settings TEXT NOT NULL
     );
     """,
+    """
+    ALTER TABLE videos ADD COLUMN planned_date TEXT NOT NULL DEFAULT '';
+    ALTER TABLE videos ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE videos ADD COLUMN publication_link TEXT NOT NULL DEFAULT '';
+    ALTER TABLE videos ADD COLUMN published_at TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

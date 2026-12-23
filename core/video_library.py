@@ -41,6 +41,9 @@ def set_status(video_id: int, status: str) -> None:
             conn.execute("UPDATE videos SET rejected = 1 WHERE id = ?", (video_id,))
         else:
             conn.execute("UPDATE videos SET rejected = 0, status = ? WHERE id = ?", (status, video_id))
+            if status == "publicado":  # guarda o dia, sem sobrescrever um já informado
+                conn.execute("UPDATE videos SET published_at = date('now', 'localtime') "
+                             "WHERE id = ? AND published_at = ''", (video_id,))
         _sync_project(conn, _project_of(conn, video_id))
 
 

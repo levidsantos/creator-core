@@ -27,9 +27,15 @@ Tema: menu **⋮** (canto superior direito) > **System**, **Light** ou **Dark**.
 - [x] 1. Fundação e dashboard
 - [x] 2. Produtos e coleções
 - [x] 3. Projetos e roteiros
-- [x] 4. Vídeos (4A estilo visual pronto; 4B dinâmico pronto; 4C pronta; Biblioteca da fase 5 pronta templates e lote)
-- [ ] 5. Biblioteca, calendário, resultados e backups
+- [x] 4. Vídeos (visual, dinâmico, templates e lote)
+- [x] 5. Biblioteca, calendário, resultados e backups
 - [ ] 6. Testes finais e documentação
+
+## Backups
+
+O app copia o banco uma vez por dia, ao abrir, para `data/backups` (guarda os 10 últimos).
+A tela Backups cria cópias manuais e restaura. A cópia é só do banco: para guardar também
+fotos, músicas e gravações, copie a pasta `data` inteira.
 
 ## Vozes
 

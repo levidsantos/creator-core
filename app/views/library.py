@@ -16,7 +16,7 @@ def clear_selection() -> None:
 
 @st.dialog("Excluir vídeos")
 def confirm_delete(ids: list[int]) -> None:
-    st.write(f"Excluir **{len(ids)} vídeo(s)**, com arquivos, legenda e capa? Não dá para desfazer.")
+    st.write(f"Excluir **{len(ids)} vídeo(s)**, com arquivos, legenda, capa e resultados registrados? Não dá para desfazer.")
     if st.button("Excluir definitivamente", type="primary"):
         errors = 0
         for video_id in ids:
