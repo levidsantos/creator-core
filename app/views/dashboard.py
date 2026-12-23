@@ -7,6 +7,7 @@ STATUS = {
     "aprovado": "Aprovado",
     "pronto": "Pronto para publicação",
     "publicado": "Publicado",
+    "recusado": "Recusado",
 }
 
 
@@ -55,7 +56,7 @@ else:
     st.caption("Nenhum vídeo ainda. O histórico aparece aqui depois da primeira renderização.")
 
 st.subheader("Desempenho")
-st.caption("Soma dos números que você registrar manualmente (tela Resultados, Fase 5).")
+st.caption("Soma dos números que você registrar manualmente na tela Resultados.")
 m = get_metrics()
 cards(
     [
