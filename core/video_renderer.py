@@ -12,21 +12,20 @@ from core import config, narration, video_dynamic
 from core import product_manager as pm
 from core import project_manager as pj
 from core.database import connect
-from core.video_test import BACKGROUND, BLUE, HEIGHT, TEXT, WIDTH, font, load_photo, wrap
+from core.look import Look
+from core.video_test import HEIGHT, WIDTH, load_photo, wrap
 
 FPS = 30
-FADE = 0.4  # duração da transição, em segundos
-MUTED = (139, 144, 150)
 PHOTO_BOX = (80, 500, 1000, 1220)
 STYLES = {"visual": "Apresentação visual", "dinamico": "Dinâmico, com legendas"}
 VOICES = {"gravada": "Minha voz", "piper": "Voz neural (Piper)", "artificial": "Voz do Windows", "nenhuma": "Só legendas"}
 TRANSITIONS = {"fade": "Esmaecer", "slide": "Deslizar", "cut": "Corte seco"}
 
 
-def text_block(draw, text: str, top: int, height: int, size: int, color, weight="Bold") -> int:
+def text_block(draw, look: Look, text: str, top: int, height: int, size: int, weight="Bold") -> int:
     """Escreve centralizado, diminuindo a fonte até caber. Devolve onde terminou."""
     while True:
-        typeface = font(size, weight)
+        typeface = look.typeface(size, weight)
         lines = []
         for line in wrap(text, typeface, 920):
             while typeface.getlength(line) > 920:  # palavra maior que a tela (ex.: link)
@@ -39,51 +38,45 @@ def text_block(draw, text: str, top: int, height: int, size: int, color, weight=
             break
         size -= 4
     for line in lines[: height // step]:
-        draw.text((WIDTH / 2, top), line, font=typeface, fill=color, anchor="ma")
+        draw.text((WIDTH / 2, top), line, font=typeface, fill=look.text, anchor="ma")
         top += step
     return top
 
 
-def base_canvas() -> Image.Image:
-    canvas = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
-    ImageDraw.Draw(canvas).text((WIDTH / 2, 150), "tech_no_radar", font=font(34, "Regular"),
-                                fill=BLUE, anchor="mm")
-    return canvas
-
-
-def text_scene(text: str, size: int, seconds: float) -> dict:
-    canvas = base_canvas()
-    draw = ImageDraw.Draw(canvas)
+def text_scene(look: Look, text: str, size: int, seconds: float) -> dict:
+    canvas = look.canvas()
     # Mede primeiro numa cópia para centralizar o bloco na vertical.
-    end = text_block(ImageDraw.Draw(canvas.copy()), text, 0, 900, size, TEXT)
-    top = 860 - end // 2
-    end = text_block(draw, text, top, 900, size, TEXT)
-    draw.rectangle((WIDTH / 2 - 60, end + 30, WIDTH / 2 + 60, end + 36), fill=BLUE)
-    return {"canvas": canvas, "photo": None, "seconds": seconds}
-
-
-def product_scene(product: dict, photo: Image.Image, position: str, seconds: float,
-                  zoom_in: bool, show_features: bool) -> dict:
-    canvas = base_canvas()
+    end = text_block(ImageDraw.Draw(canvas.copy()), look, text, 0, 900, size)
+    top = 860 - end // 2 + look.text_offset
     draw = ImageDraw.Draw(canvas)
-    draw.text((WIDTH / 2, 230), position, font=font(32, "Regular"), fill=MUTED, anchor="mm")
-    text_block(draw, product["name"], 285, 200, 58, TEXT)
+    end = text_block(draw, look, text, top, 900, size)
+    draw.rectangle((WIDTH / 2 - 60, end + 30, WIDTH / 2 + 60, end + 36), fill=look.accent)
+    return {"canvas": canvas, "photo": None, "seconds": seconds, "look": look}
+
+
+def product_scene(look: Look, product: dict, photo: Image.Image, position: str, seconds: float,
+                  zoom_in: bool, show_features: bool) -> dict:
+    canvas = look.canvas()
+    draw = ImageDraw.Draw(canvas)
+    draw.text((WIDTH / 2, 230), position, font=look.typeface(32, "Regular"), fill=look.muted, anchor="mm")
+    text_block(draw, look, product["name"], 285, 200, 58)
     if show_features:
         lines = [l.strip(" -•*\t") for l in product["features"].splitlines() if l.strip(" -•*\t")]
-        top = PHOTO_BOX[3] + 40
+        top = PHOTO_BOX[3] + 40 + max(look.text_offset, -20)  # sem encostar na foto
         for line in lines[:3]:  # no máximo 3, para dar tempo de ler
-            top = text_block(draw, line, top, 90, 34, TEXT, "Regular") + 12
-    return {"canvas": canvas, "photo": photo, "seconds": seconds, "zoom_in": zoom_in}
+            top = text_block(draw, look, line, top, 90, 34, "Regular") + 12
+    return {"canvas": canvas, "photo": photo, "seconds": seconds, "zoom_in": zoom_in, "look": look}
 
 
 def draw_frame(scene: dict, progress: float) -> Image.Image:
-    frame = scene["canvas"].copy()
+    look = scene["look"]
+    frame = look.entrance(scene["canvas"], progress * scene["seconds"])
     photo = scene["photo"]
     if photo is None:
         return frame
     width, height = PHOTO_BOX[2] - PHOTO_BOX[0], PHOTO_BOX[3] - PHOTO_BOX[1]
     amount = progress if scene["zoom_in"] else 1 - progress
-    scale = min(width / photo.width, height / photo.height) * 0.88 * (1 + 0.12 * amount)
+    scale = min(width / photo.width, height / photo.height) * 0.88 * (1 + 0.12 * look.zoom / 100 * amount)
     view_w, view_h = width / scale, height / scale
     box = ((photo.width - view_w) / 2, (photo.height - view_h) / 2,
            (photo.width + view_w) / 2, (photo.height + view_h) / 2)
@@ -95,14 +88,24 @@ def draw_frame(scene: dict, progress: float) -> Image.Image:
     return frame
 
 
+def still(scene: dict, progress: float = 0.6) -> Image.Image:
+    """Um quadro parado, para prévia e capa."""
+    frame = scene.get("draw", draw_frame)(scene, progress)
+    return scene["look"].overlay(frame, 0)
+
+
 def frames(scenes: list[dict], transition: str):
     """Gera todos os quadros, misturando o começo de cada cena com o fim da anterior."""
     previous = None
+    number, everything = 0, round(duration(scenes) * FPS)
     for scene in scenes:
+        look = scene["look"]
+        draw = scene.get("draw", draw_frame)
         total = max(1, round(scene["seconds"] * FPS))
-        blend = 0 if previous is None or transition == "cut" else min(round(FADE * FPS), total)
+        blend = 0 if previous is None or transition == "cut" else min(
+            round(look.transition_seconds * FPS), total)
         for index in range(total):
-            frame = scene.get("draw", draw_frame)(scene, index / max(1, total - 1))
+            frame = draw(scene, index / max(1, total - 1))
             if index < blend:
                 t = (index + 1) / (blend + 1)
                 if transition == "fade":
@@ -112,11 +115,13 @@ def frames(scenes: list[dict], transition: str):
                     mixed = previous.copy()
                     mixed.paste(frame, (offset, 0))
                     frame = mixed
-            yield frame
-        previous = scene.get("draw", draw_frame)(scene, 1)
+            number += 1
+            yield look.overlay(frame, number / everything)
+        previous = draw(scene, 1)
 
 
-def build_scenes(project: dict, product_seconds: float, show_features: bool) -> list[dict]:
+def build_scenes(project: dict, product_seconds: float, show_features: bool,
+                 look: Look = Look()) -> list[dict]:
     products = pj.get_items(project["id"])
     if not products:
         raise ValueError("Adicione produtos ao projeto.")
@@ -128,16 +133,32 @@ def build_scenes(project: dict, product_seconds: float, show_features: bool) -> 
     if not script.get("closing") or not script.get("cta"):
         raise ValueError("Gere e salve o roteiro antes de criar o vídeo.")
 
-    scenes = [text_scene(project["title"], 76, 3)]
+    scenes = [text_scene(look, project["title"], 76, 3)]
     for number, product in enumerate(products):
         photos = images[product["id"]][:3]
         for index, (_, path) in enumerate(photos):
             scenes.append(product_scene(
-                product, load_photo(path), f"{number + 1} de {len(products)}",
+                look, product, load_photo(path), f"{number + 1} de {len(products)}",
                 product_seconds / len(photos), (number + index) % 2 == 0, show_features))
-    scenes.append(text_scene(script["closing"], 66, 3))
-    scenes.append(text_scene(script["cta"], 54, 5))
+    scenes.append(text_scene(look, script["closing"], 66, 3))
+    scenes.append(text_scene(look, script["cta"], 54, 5))
     return scenes
+
+
+def preview(project_id: int, style: str = "visual", product_seconds: float = 5,
+            show_features: bool = True, voice: str = "nenhuma",
+            look: Look = Look()) -> list[Image.Image]:
+    """Um quadro por cena, sem gerar o vídeo."""
+    project = pj.get_project(project_id)
+    if style == "dinamico":
+        audio = {}
+        if voice == "gravada":
+            found = {s["key"]: narration.find(project_id, s["key"]) for s in pj.load_script(project)}
+            audio = {key: path for key, path in found.items() if path}
+        scenes = video_dynamic.build_scenes(project, audio, look)
+    else:
+        scenes = build_scenes(project, product_seconds, show_features, look)
+    return [still(scene) for scene in scenes]
 
 
 def duration(scenes: list[dict]) -> float:
@@ -145,7 +166,8 @@ def duration(scenes: list[dict]) -> float:
 
 
 def encode(scenes, output: Path, transition: str, music: Path | None, volume: float,
-           on_progress=None, voice_track: Path | None = None) -> None:
+           on_progress=None, voice_track: Path | None = None,
+           narration_volume: float = 1.0) -> None:
     seconds = duration(scenes)
     total = round(seconds * FPS)
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
@@ -154,7 +176,7 @@ def encode(scenes, output: Path, transition: str, music: Path | None, volume: fl
     tracks = []  # (número da entrada, filtro)
     if voice_track:
         command += ["-i", str(voice_track)]
-        tracks.append((1, "anull"))
+        tracks.append((1, f"volume={narration_volume:.2f}"))
     if music:
         command += ["-stream_loop", "-1", "-i", str(music)]
         fade = f"afade=t=out:st={max(0, seconds - 1.5):.2f}:d=1.5"
@@ -203,14 +225,15 @@ def caption(project: dict, products: list[dict]) -> str:
 def render_project(project_id: int, product_seconds: float = 5, transition: str = "fade",
                    show_features: bool = True, music: Path | None = None, volume: float = 0.6,
                    on_progress=None, style: str = "visual", voice: str = "nenhuma",
-                   speed: int = 0, piper_voice: str = "") -> Path:
+                   speed: int = 0, piper_voice: str = "", narration_volume: float = 1.0,
+                   look: Look = Look()) -> Path:
     """Gera a pasta com vídeo, roteiro, legenda e capa, e registra o vídeo."""
     project = pj.get_project(project_id)
     with tempfile.TemporaryDirectory() as temp:
         voice_track = None
         if style == "dinamico":
             audio = scene_audio(project, voice, speed, Path(temp), piper_voice)
-            scenes = video_dynamic.build_scenes(project, audio)
+            scenes = video_dynamic.build_scenes(project, audio, look)
             if audio:
                 voice_track = Path(temp) / "narracao.wav"
                 per_frame = narration.RATE // FPS
@@ -218,8 +241,8 @@ def render_project(project_id: int, product_seconds: float = 5, transition: str 
                     [(s["audio"], round(s["seconds"] * FPS) * per_frame) for s in scenes],
                     voice_track, int(video_dynamic.LEAD * narration.RATE))
         else:
-            scenes = build_scenes(project, product_seconds, show_features)
-        return _save(project, scenes, transition, music, volume, on_progress, voice_track, style)
+            scenes = build_scenes(project, product_seconds, show_features, look)
+        return _save(project, scenes, transition, music, volume, on_progress, voice_track, style, narration_volume)
 
 
 def scene_audio(project: dict, voice: str, speed: int, temp: Path,
@@ -240,7 +263,8 @@ def scene_audio(project: dict, voice: str, speed: int, temp: Path,
     return {}
 
 
-def _save(project, scenes, transition, music, volume, on_progress, voice_track, style) -> Path:
+def _save(project, scenes, transition, music, volume, on_progress, voice_track, style,
+          narration_volume) -> Path:
     project_id = project["id"]
     now = datetime.now()
     folder = (config.OUTPUT_DIR / str(now.year) / f"{slug(project['title'])}-{project_id}"
@@ -248,7 +272,8 @@ def _save(project, scenes, transition, music, volume, on_progress, voice_track, 
     folder.mkdir(parents=True)
     video, partial = folder / "video.mp4", folder / "parcial.mp4"
     try:
-        encode(scenes, partial, transition, music, volume, on_progress, voice_track)
+        encode(scenes, partial, transition, music, volume, on_progress, voice_track,
+               narration_volume)
         partial.replace(video)
     finally:
         partial.unlink(missing_ok=True)
@@ -259,7 +284,7 @@ def _save(project, scenes, transition, music, volume, on_progress, voice_track, 
     (folder / "roteiro.txt").write_text(
         "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
     (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
-    scenes[1 % len(scenes)].get("draw", draw_frame)(scenes[1 % len(scenes)], 0.5).save(folder / "thumbnail.png")
+    still(scenes[1 % len(scenes)]).save(folder / "thumbnail.png")
     with connect() as conn:
         conn.execute("INSERT INTO videos (project_id, file_path, style, products) VALUES (?, ?, ?, ?)",
                      (project_id, str(video), STYLES[style], ", ".join(p["name"] for p in products)))

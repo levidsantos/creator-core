@@ -48,8 +48,8 @@ def test_voz_nao_baixada():
 def test_tela_amostra(piper_falso):
     pid = project()
     app = AppTest.from_file(str(config.ROOT / "app" / "main.py"), default_timeout=90).run()
-    for key, value in {"project": pid, f"section_{pid}": "Vídeo", f"style_{pid}": "dinamico",
-                       f"voice_{pid}": "piper"}.items():
+    for key, value in {"project": pid, f"section_{pid}": "Vídeo", "opt_style": "dinamico",
+                       "opt_voice": "piper"}.items():
         app.session_state[key] = value
     app.switch_page("views/projects.py").run()
     next(b for b in app.button if b.label == "Ouvir amostra").click().run()

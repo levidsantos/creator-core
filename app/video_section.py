@@ -8,10 +8,13 @@ import streamlit as st
 
 from core import narration
 from core import project_manager as pj
+from core import template_manager as tm
 from core import video_renderer as vr
-from ui import md
+from core.look import FONTS
+from ui import flash, md
 
 state = st.session_state
+SAMPLE = "Este mouse custa R$ 150,00 - e vem com base de carregamento. O link está na bio."
 
 
 def recordings(project: dict) -> None:
@@ -58,15 +61,11 @@ def recordings(project: dict) -> None:
                     st.rerun()
 
 
-SAMPLE = "Este mouse custa R$ 150,00 - e vem com base de carregamento. O link está na bio."
-
-
-def voice_options(voice: str, options: dict) -> None:
+def voice_options(voice: str) -> None:
     """Velocidade, escolha da voz e amostra para comparar antes de gerar."""
     if voice == "piper":
-        chosen = st.selectbox("Voz", list(narration.PIPER_VOICES), format_func=narration.PIPER_VOICES.get,
-                              key="piper_voice")
-        options["piper_voice"] = chosen
+        chosen = st.selectbox("Voz", list(narration.PIPER_VOICES), key="opt_piper_voice",
+                              format_func=narration.PIPER_VOICES.get)
         if not narration.piper_installed(chosen):
             st.info("Essa voz ainda não foi baixada. Precisa de internet só desta vez.")
             if st.button("Baixar voz"):
@@ -77,57 +76,145 @@ def voice_options(voice: str, options: dict) -> None:
                 except ValueError as error:
                     st.error(str(error))
             return
-    options["speed"] = st.slider("Velocidade da voz", -5, 5, 0, key=f"speed_{voice}")
+    st.slider("Velocidade da voz", -5, 5, key="opt_speed")
     text = st.text_input("Frase de teste", SAMPLE, key="sample_text")
     if st.button("Ouvir amostra") and text.strip():
         try:
             with tempfile.TemporaryDirectory() as folder:
                 output = Path(folder) / "amostra.wav"
                 if voice == "piper":
-                    narration.synthesize_piper(text, output, options["piper_voice"], options["speed"])
+                    narration.synthesize_piper(text, output, state["opt_piper_voice"], state["opt_speed"])
                 else:
-                    narration.synthesize(text, output, options["speed"])
+                    narration.synthesize(text, output, state["opt_speed"])
                 st.audio(output.read_bytes(), format="audio/wav")
         except (ValueError, OSError, subprocess.TimeoutExpired) as error:
             st.error(str(error))
 
 
+# ---------- opções ----------
+
+def init_options() -> None:
+    """Mantém os ajustes ao trocar de tela, projeto ou estilo."""
+    saved = state.get("video_options", tm.DEFAULTS)
+    for name, default in tm.DEFAULTS.items():
+        state[f"opt_{name}"] = state.get(f"opt_{name}", saved.get(name, default))
+    if state["opt_music"] not in ["", *tm.list_music()]:
+        state["opt_music"] = ""
+
+
+def current_options() -> dict:
+    return {name: state[f"opt_{name}"] for name in tm.DEFAULTS}
+
+
+def apply_template() -> None:
+    options = tm.list_templates().get(state.get("template"))
+    if options:
+        for name, value in options.items():
+            if name != "music" or value in ["", *tm.list_music()]:
+                state[f"opt_{name}"] = value
+
+
+def style_changed() -> None:
+    visual = state["opt_style"] == "visual"
+    state["opt_music_volume"] = 60 if visual else 15
+    state["opt_transition"] = "fade" if visual else "cut"
+
+
+def music_section() -> None:
+    uploaded = st.file_uploader("Adicionar música", type=["mp3", "wav", "m4a", "ogg"],
+                                key=f"mus_{state.get('music_count', 0)}")
+    if uploaded:
+        try:
+            state["opt_music"] = tm.add_music(uploaded.name, uploaded.getvalue())
+            state["music_count"] = state.get("music_count", 0) + 1
+            st.rerun()
+        except (ValueError, OSError) as error:
+            st.error(str(error))
+    st.selectbox("Música de fundo", ["", *tm.list_music()], key="opt_music",
+                 format_func=lambda n: n or "Sem música")
+    st.slider("Volume da música (%)", 0, 100, key="opt_music_volume")
+    st.caption("Use só músicas que você tem autorização para publicar.")
+
+
+def look_section() -> None:
+    with st.expander("Aparência"):
+        st.selectbox("Fonte do vídeo", list(FONTS), key="opt_font")
+        first, second, third = st.columns(3)
+        first.color_picker("Fundo", key="opt_background")
+        second.color_picker("Texto", key="opt_text")
+        third.color_picker("Destaque", key="opt_accent")
+        st.text_input("Marca no topo (deixe vazio para ocultar)", max_chars=30, key="opt_brand")
+        st.slider("Posição dos textos (negativo sobe)", -100, 100, step=10, key="opt_text_offset")
+        st.slider("Intensidade do zoom (%)", 0, 200, step=10, key="opt_zoom")
+        st.slider("Duração da transição (s)", 0.1, 1.0, step=0.1, key="opt_transition_seconds")
+        st.toggle("Animar a entrada dos textos", key="opt_animate")
+        st.toggle("Barra de progresso", key="opt_progress_bar")
+
+
+def templates_section() -> None:
+    with st.expander("Salvar ou excluir template"):
+        name = st.text_input("Nome do template", key="template_name", placeholder="Meu padrão")
+        if st.button("Salvar template"):
+            try:
+                tm.save_template(name, current_options())
+                flash("Template salvo.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+        chosen = state.get("template")
+        if chosen and st.button(f"Excluir o template “{chosen}”"):
+            tm.delete_template(chosen)
+            del state["template"]
+            flash("Template excluído.")
+            st.rerun()
+
+
 def video_section(project: dict) -> None:
     pid = project["id"]
+    init_options()
+    templates = list(tm.list_templates())
+    if templates:
+        st.selectbox("Carregar template", templates, index=None, key="template",
+                     on_change=apply_template, placeholder="Escolha um template salvo")
     style = st.radio("Estilo", list(vr.STYLES), format_func=vr.STYLES.get, horizontal=True,
-                     key=f"style_{pid}")
-    options: dict = {"style": style}
+                     key="opt_style", on_change=style_changed)
     left, right = st.columns(2)
-    options["transition"] = right.selectbox("Transição", list(vr.TRANSITIONS), key=f"tr_{style}_{pid}",
-                                            index=0 if style == "visual" else 2,
-                                            format_func=vr.TRANSITIONS.get)
+    right.selectbox("Transição", list(vr.TRANSITIONS), format_func=vr.TRANSITIONS.get,
+                    key="opt_transition")
     if style == "visual":
-        options["product_seconds"] = left.slider("Segundos por produto", 3, 10, 5, key=f"sec_{pid}")
-        options["show_features"] = st.toggle("Mostrar até 3 características na tela", True, key=f"ft_{pid}")
+        left.slider("Segundos por produto", 3, 10, key="opt_product_seconds")
+        st.toggle("Mostrar até 3 características na tela", key="opt_show_features")
     else:
-        voice = left.selectbox("Narração", list(vr.VOICES), format_func=vr.VOICES.get, key=f"voice_{pid}")
-        options["voice"] = voice
+        voice = left.selectbox("Narração", list(vr.VOICES), format_func=vr.VOICES.get, key="opt_voice")
+        if voice != "nenhuma":
+            st.slider("Volume da narração (%)", 0, 150, step=10, key="opt_narration_volume")
         if voice == "gravada":
             recordings(project)
         elif voice in ("piper", "artificial"):
-            voice_options(voice, options)
+            voice_options(voice)
+    music_section()
+    look_section()
+    templates_section()
+    state["video_options"] = options = current_options()
 
-    music = st.file_uploader("Música de fundo (opcional)", type=["mp3", "wav", "m4a", "ogg"], key=f"mus_{pid}")
-    default = 60 if style == "visual" else 15
-    volume = st.slider("Volume da música (%)", 0, 100, default, key=f"vol_{style}_{pid}")
-    st.caption("Use só músicas que você tem autorização para publicar.")
+    first, second = st.columns(2)
+    if first.button("Ver prévia", width="stretch"):
+        try:
+            kwargs = tm.render_kwargs(options)
+            names = ("style", "product_seconds", "show_features", "voice", "look")
+            images = vr.preview(pid, **{k: kwargs[k] for k in names})
+            columns = [c for _ in range(0, len(images), 4) for c in st.columns(4)]
+            for column, image in zip(columns, images):
+                column.image(image, width="stretch")
+            st.caption("Um quadro por cena. Animações e som só aparecem no vídeo gerado.")
+        except (ValueError, OSError) as error:
+            st.error(str(error))
 
-    if st.button("Gerar vídeo", type="primary"):
+    if second.button("Gerar vídeo", type="primary", width="stretch"):
         bar = st.progress(0.0, "Preparando. Não mude de tela até terminar.")
         try:
-            with tempfile.TemporaryDirectory() as folder:
-                track = None
-                if music:
-                    track = Path(folder) / f"musica{Path(music.name).suffix.lower()}"
-                    track.write_bytes(music.getvalue())
-                vr.render_project(pid, music=track, volume=volume / 100,
-                                  on_progress=lambda v: bar.progress(min(v, 1.0), "Gerando o vídeo..."),
-                                  **options)
+            vr.render_project(pid, on_progress=lambda v: bar.progress(min(v, 1.0), "Gerando o vídeo..."),
+                              **tm.render_kwargs(options))
             bar.empty()
             st.success("Vídeo pronto.")
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as error:

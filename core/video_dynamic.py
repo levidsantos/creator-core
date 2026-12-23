@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw
 from core import narration
 from core import product_manager as pm
 from core import project_manager as pj
-from core.video_test import HEIGHT, TEXT, WIDTH, font, load_photo
+from core.look import Look
+from core.video_test import HEIGHT, WIDTH, load_photo
 
 LEAD, TAIL = 0.15, 0.35  # respiro antes e depois de cada fala, em segundos
 CHARS_PER_SECOND = 15  # ritmo de leitura quando não há áudio
@@ -45,7 +46,8 @@ def caption_times(parts: list[str], seconds: float, speech: float) -> list[float
 
 def draw_dynamic(scene: dict, progress: float) -> Image.Image:
     index = next((i for i, end in enumerate(scene["ends"]) if progress <= end), len(scene["ends"]) - 1)
-    frame = scene["captions"][index].copy()
+    look = scene["look"]
+    frame = look.entrance(scene["captions"][index], progress * scene["seconds"])
     photos = scene["photos"]
     if not photos:
         return frame
@@ -54,7 +56,8 @@ def draw_dynamic(scene: dict, progress: float) -> Image.Image:
     # Corte a cada legenda: alterna entre plano aberto e aproximado.
     start = scene["ends"][index - 1] if index else 0
     local = (progress - start) / max(0.001, scene["ends"][index] - start)
-    zoom = (1.0 if index % 2 == 0 else 1.14) * (1 + 0.04 * min(1, max(0, local)))
+    strength = look.zoom / 100
+    zoom = (1 + (index % 2) * 0.14 * strength) * (1 + 0.04 * strength * min(1, max(0, local)))
     scale = min(width / photo.width, height / photo.height) * 0.86 * zoom
     view_w, view_h = width / scale, height / scale
     box = ((photo.width - view_w) / 2, (photo.height - view_h) / 2,
@@ -67,9 +70,9 @@ def draw_dynamic(scene: dict, progress: float) -> Image.Image:
     return frame
 
 
-def build_scenes(project: dict, audio: dict[str, Path]) -> list[dict]:
+def build_scenes(project: dict, audio: dict[str, Path], look: Look = Look()) -> list[dict]:
     """Uma cena por parte do roteiro. A duração segue o áudio, quando houver."""
-    from core.video_renderer import FPS, base_canvas, text_block
+    from core.video_renderer import FPS, text_block
 
     products = {p["id"]: p for p in pj.get_items(project["id"])}
     script = pj.load_script(project)
@@ -84,16 +87,16 @@ def build_scenes(project: dict, audio: dict[str, Path]) -> list[dict]:
             continue
         product = products.get(part["product_id"])
         photos = []
-        canvas = base_canvas()
+        canvas = look.canvas()
         draw = ImageDraw.Draw(canvas)
         if product:
             number += 1
             photos = [load_photo(path) for _, path in pm.list_images(product["id"])[:3]]
             if not photos:
                 raise ValueError(f"Produto sem foto: {product['name']}")
-            draw.text((WIDTH / 2, 210), f"{number} de {len(products)}", font=font(32, "Regular"),
-                      fill=TEXT, anchor="mm")
-            text_block(draw, product["name"], 260, 160, 52, TEXT)
+            draw.text((WIDTH / 2, 210), f"{number} de {len(products)}", font=look.typeface(32, "Regular"),
+                      fill=look.muted, anchor="mm")
+            text_block(draw, look, product["name"], 260, 160, 52)
             caption_top, caption_size = 1280, 52
         else:
             caption_top, caption_size = 760, 66
@@ -106,10 +109,11 @@ def build_scenes(project: dict, audio: dict[str, Path]) -> list[dict]:
         captions = []
         for chunk in parts:
             layer = canvas.copy()
-            text_block(ImageDraw.Draw(layer), chunk, caption_top, HEIGHT - caption_top - 420,
-                       caption_size, TEXT)
+            # abaixo da foto o texto só pode subir um pouco, para não encostar nela
+            top = caption_top + max(look.text_offset, -30 if caption_top > PHOTO_BOX[3] else -100)
+            text_block(ImageDraw.Draw(layer), look, chunk, top, HEIGHT - caption_top - 420, caption_size)
             captions.append(layer)
         scenes.append({"key": part["key"], "draw": draw_dynamic, "photos": photos,
                        "captions": captions, "ends": caption_times(parts, seconds, speech),
-                       "seconds": seconds, "audio": path})
+                       "seconds": seconds, "audio": path, "look": look})
     return scenes

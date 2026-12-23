@@ -83,7 +83,7 @@ def test_tela_dinamica():
     app = AppTest.from_file(str(config.ROOT / "app" / "main.py"), default_timeout=90).run()
     app.session_state["project"] = pid
     app.session_state[f"section_{pid}"] = "Vídeo"
-    app.session_state[f"style_{pid}"] = "dinamico"
+    app.session_state["opt_style"] = "dinamico"
     app.switch_page("views/projects.py").run()
     assert not app.exception
     next(b for b in app.button if b.label == "Gerar vídeo").click().run()

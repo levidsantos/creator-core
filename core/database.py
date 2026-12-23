@@ -84,6 +84,13 @@ MIGRATIONS = [
     ALTER TABLE videos ADD COLUMN rejected INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE videos ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    CREATE TABLE video_templates (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        settings TEXT NOT NULL
+    );
+    """,
 ]
 
 

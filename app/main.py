@@ -34,6 +34,7 @@ pages.append(st.Page("views/products.py", title="Produtos", url_path="produtos",
 pages.append(st.Page("views/collections.py", title="Coleções", url_path="colecoes", icon=":material/folder:"))
 pages.append(st.Page("views/projects.py", title="Projetos", url_path="projetos", icon=":material/movie:"))
 pages.append(st.Page("views/library.py", title="Biblioteca", url_path="biblioteca", icon=":material/video_library:"))
+pages.append(st.Page("views/batch.py", title="Lote", url_path="lote", icon=":material/playlist_play:"))
 for title, url, icon, phase in [
     ("Calendário", "calendario", "calendar_month", 5),
     ("Resultados", "resultados", "bar_chart", 5),
