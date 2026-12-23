@@ -1,3 +1,4 @@
+import altair as alt
 import streamlit as st
 
 from core import results
@@ -43,53 +44,104 @@ def register() -> None:
         st.rerun()
 
 
-def table(data: list[dict], first: str) -> list[dict]:
+def short(text: str, size: int = 40) -> str:
+    return text if len(text) <= size else text[: size - 1].rstrip() + "…"
+
+
+def show(name: str, value: float) -> str:
+    if name == "commission_cents":
+        return "R$ " + br_number(value / 100, 2)
+    return br_number(value, 1 if value % 1 else 0)
+
+
+def percent(value: float | None) -> str:
+    return "—" if value is None else br_number(value, 1) + "%"
+
+
+def table(data: list[dict], first: str) -> None:
     lines = []
     for item in data:
-        line = {first: item["name"]}
+        line = {first: short(item["name"])}
         if "videos" in item:
             line["Vídeos"] = item["videos"]
-        for name, label in results.FIELDS.items():
-            value = item[name]
-            if name == "commission_cents":
-                line[label] = br_number(value / 100, 2)
-            else:
-                line[label] = br_number(value, 1 if value % 1 else 0)
+        line.update({label: show(name, item[name]) for name, label in results.FIELDS.items()})
         lines.append(line)
-    return lines
+    st.dataframe(lines, hide_index=True, width="stretch")
 
 
-def analysis() -> None:
-    data = results.rows()
-    if not data:
-        st.info("Os gráficos aparecem depois que você salvar os números de algum vídeo.")
-        return
-    metric = st.selectbox("Métrica", list(results.FIELDS), format_func=results.FIELDS.get)
+def chart(labels: list[str], data: list[dict], metric: str, axis: str) -> None:
+    """Barras deitadas, com os nomes inteiros."""
     scale = 100 if metric == "commission_cents" else 1
-    st.subheader("Por vídeo")
-    st.bar_chart([{"Vídeo": f"#{r['video_id']} {r['title']}", results.FIELDS[metric]: r[metric] / scale}
-                  for r in data], x="Vídeo", y=results.FIELDS[metric], horizontal=True)
-    st.dataframe(table([dict(r, name=r["title"]) for r in data], "Vídeo"),
-                 hide_index=True, width="stretch")
+    column = results.FIELDS[metric]
+    values = [{axis: label, column: item[metric] / scale} for label, item in zip(labels, data)]
+    bars = alt.Chart(alt.Data(values=values)).mark_bar(color="#1565d8").encode(
+        x=alt.X(f"{column}:Q"),
+        y=alt.Y(f"{axis}:N", sort=None, title=None, axis=alt.Axis(labelLimit=260)))
+    st.altair_chart(bars.properties(height=alt.Step(34)), width="stretch")
 
-    for group, label in (("format", "Formato"), ("style", "Estilo")):
-        groups = results.compare(data, group)
-        st.subheader(f"Média por vídeo, por {label.lower()}")
-        ranked = sorted(groups, key=lambda g: g[metric], reverse=True)
-        if len(ranked) < 2:
-            st.caption(f"Para comparar, registre números de vídeos com {label.lower()}s diferentes.")
-        elif ranked[0][metric] > ranked[1][metric]:
-            st.markdown(f"Maior média de {results.FIELDS[metric].lower()}: **{md(ranked[0]['name'])}**")
-            if min(g["videos"] for g in ranked) < 3:
-                st.caption("Poucos vídeos ainda: trate como indício, não como conclusão.")
-        else:
-            st.caption("Empate nesta métrica.")
-        st.dataframe(table(ranked, label), hide_index=True, width="stretch")
+
+def metric_picker(key: str) -> str:
+    return st.selectbox("Métrica", list(results.FIELDS), format_func=results.FIELDS.get, key=key)
+
+
+def cards(items: list[tuple[str, str, str | None]]) -> None:
+    for column, (label, value, hint) in zip(st.columns(len(items)), items):
+        column.metric(label, value, help=hint, border=True)
+
+
+def overview(data: list[dict]) -> None:
+    total = results.totals(data)
+    st.caption(f"Soma de {len(data)} vídeo(s) com números registrados.")
+    cards([(results.FIELDS[n].replace(" (R$)", ""), show(n, total[n]), None)
+           for n in ("views", "clicks", "sales", "commission_cents")])
+    interactions = total["likes"] + total["comments"] + total["shares"]
+    cards([
+        ("Cliques por visualização", percent(results.rate(total["clicks"], total["views"])),
+         "Quantos, de quem viu, clicaram no link."),
+        ("Vendas por clique", percent(results.rate(total["sales"], total["clicks"])),
+         "Quantos, de quem clicou, compraram."),
+        ("Engajamento", percent(results.rate(interactions, total["views"])),
+         "Curtidas, comentários e compartilhamentos divididos pelas visualizações."),
+    ])
+    st.caption(f"{show('likes', total['likes'])} curtidas · {show('comments', total['comments'])} "
+               f"comentários · {show('shares', total['shares'])} compartilhamentos")
+    st.subheader("Por vídeo")
+    if len(data) > 1:  # uma barra sozinha não compara nada
+        metric = metric_picker("metric_videos")
+        chart([f"#{r['video_id']} {short(r['title'], 24)}" for r in data], data, metric, "Vídeo")
+    table([dict(r, name=r["title"]) for r in data], "Vídeo")
+
+
+def compare(data: list[dict]) -> None:
+    label = st.segmented_control("Comparar por", ["Formato", "Estilo"], default="Formato",
+                                 key="compare_by") or "Formato"
+    groups = results.compare(data, "format" if label == "Formato" else "style")
+    if len(groups) < 2:
+        st.info(f"Para comparar, registre números de vídeos com {label.lower()}s diferentes.")
+        return
+    metric = metric_picker("metric_groups")
+    ranked = sorted(groups, key=lambda g: g[metric], reverse=True)
+    if ranked[0][metric] > ranked[1][metric]:
+        st.markdown(f"Maior média de {results.FIELDS[metric].lower()}: **{md(ranked[0]['name'])}**")
+    else:
+        st.markdown("Empate nesta métrica.")
+    if min(g["videos"] for g in ranked) < 3:
+        st.caption("Poucos vídeos ainda: trate como indício, não como conclusão.")
+    chart([g["name"] for g in ranked], ranked, metric, label)
+    st.caption("Médias por vídeo:")
+    table(ranked, label)
 
 
 st.title("Resultados")
 show_flash()
-st.caption("Os números são digitados por você, a partir do que o TikTok e o Mercado Livre mostram.")
-register()
-st.divider()
-analysis()
+tab = st.segmented_control("Seção", ["Visão geral", "Comparar", "Registrar"], default="Visão geral",
+                           key="results_tab", label_visibility="collapsed") or "Visão geral"
+if tab == "Registrar":
+    st.caption("Os números são digitados por você, a partir do que o TikTok e o Mercado Livre mostram.")
+    register()
+elif not (data := results.rows()):
+    st.info("Ainda não há números. Salve os de algum vídeo na seção Registrar.")
+elif tab == "Visão geral":
+    overview(data)
+else:
+    compare(data)

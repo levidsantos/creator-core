@@ -1,4 +1,5 @@
 """Calendário editorial. A postagem é sempre feita manualmente pelo usuário."""
+import calendar
 from datetime import date, timedelta
 
 from core import video_library as lib
@@ -23,6 +24,21 @@ def day_of(video: dict) -> date | None:
 
 def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
+
+
+def month_weeks(day: date) -> list[list[date]]:
+    """Semanas (segunda a domingo) que aparecem na grade do mês."""
+    return calendar.Calendar().monthdatescalendar(day.year, day.month)
+
+
+def shift_month(day: date, months: int) -> date:
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, month + 1, 1)
+
+
+def is_late(video: dict, today: date) -> bool:
+    day = day_of(video)
+    return video["status"] != "publicado" and day is not None and day < today
 
 
 def save(video_id: int, planned: date | None, notes: str, link: str,

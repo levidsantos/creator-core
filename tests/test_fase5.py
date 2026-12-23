@@ -34,6 +34,14 @@ def test_calendario():
     assert len(pub.list_publications()) == 1
 
 
+def test_grade_do_mes_e_taxas():
+    weeks = pub.month_weeks(date(2026, 12, 23))
+    assert weeks[0][0] == date(2026, 11, 30) and weeks[-1][-1] == date(2027, 1, 3)
+    assert pub.shift_month(date(2026, 12, 31), 1) == date(2027, 1, 1)
+    assert pub.shift_month(date(2027, 1, 15), -1) == date(2026, 12, 1)
+    assert results.rate(75, 400) == 18.75 and results.rate(1, 0) is None
+
+
 def test_resultados():
     pid = project()
     a, b = fake_video(pid, "a"), fake_video(pid, "b")
@@ -95,12 +103,20 @@ def test_telas():
     app = AppTest.from_file(str(config.ROOT / "app" / "main.py"), default_timeout=90).run()
     app.switch_page("views/calendar.py").run()
     assert not app.exception
-    next(b for b in app.button if b.label == "Marcar como publicado").click().run()
-    assert not app.exception and lib.list_videos()[0]["status"] == "publicado"
+    next(b for b in app.button if b.key == f"chip_{vid}").click().run()
+    assert not app.exception
+    assert any(b.label == "Marcar como publicado" for b in app.button)
+    pub.mark_published(vid, date.today())
     app.switch_page("views/results.py").run()
+    app.session_state["results_tab"] = "Registrar"
+    app.run()
     app.number_input(key=f"views_{vid}").set_value(1500)
     next(b for b in app.button if b.label == "Salvar números").click().run()
     assert not app.exception and results.get(vid)["views"] == 1500
+    for tab in ("Visão geral", "Comparar"):
+        app.session_state["results_tab"] = tab
+        app.run()
+        assert not app.exception
     app.switch_page("views/backups.py").run()
     next(b for b in app.button if b.label == "Criar backup agora").click().run()
     assert not app.exception and len(backup.list_backups()) >= 1

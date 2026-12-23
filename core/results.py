@@ -51,6 +51,15 @@ def rows() -> list[dict]:
             for r in found]
 
 
+def totals(data: list[dict]) -> dict:
+    return {name: sum(row[name] for row in data) for name in FIELDS}
+
+
+def rate(part: int, whole: int) -> float | None:
+    """Percentual de part sobre whole; None quando não há base para calcular."""
+    return part / whole * 100 if whole else None
+
+
 def compare(data: list[dict], group: str) -> list[dict]:
     """Médias por vídeo, do grupo com mais visualizações para o com menos."""
     groups: dict[str, list[dict]] = {}
