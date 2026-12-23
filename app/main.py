@@ -33,8 +33,8 @@ pages = [st.Page("views/dashboard.py", title="Dashboard", icon=":material/dashbo
 pages.append(st.Page("views/products.py", title="Produtos", url_path="produtos", icon=":material/inventory_2:"))
 pages.append(st.Page("views/collections.py", title="Coleções", url_path="colecoes", icon=":material/folder:"))
 pages.append(st.Page("views/projects.py", title="Projetos", url_path="projetos", icon=":material/movie:"))
+pages.append(st.Page("views/library.py", title="Biblioteca", url_path="biblioteca", icon=":material/video_library:"))
 for title, url, icon, phase in [
-    ("Biblioteca", "biblioteca", "video_library", 5),
     ("Calendário", "calendario", "calendar_month", 5),
     ("Resultados", "resultados", "bar_chart", 5),
 ]:

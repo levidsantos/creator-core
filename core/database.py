@@ -78,6 +78,12 @@ MIGRATIONS = [
         PRIMARY KEY (project_id, product_id)
     );
     """,
+    """
+    ALTER TABLE videos ADD COLUMN style TEXT NOT NULL DEFAULT '';
+    ALTER TABLE videos ADD COLUMN products TEXT NOT NULL DEFAULT '';
+    ALTER TABLE videos ADD COLUMN rejected INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE videos ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

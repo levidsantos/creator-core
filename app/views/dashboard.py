@@ -7,6 +7,7 @@ STATUS = {
     "aprovado": "Aprovado",
     "pronto": "Pronto para publicação",
     "publicado": "Publicado",
+    "recusado": "Recusado",
 }
 
 

@@ -1,6 +1,7 @@
 """Projetos de vídeo: dados, produtos escolhidos (em ordem) e roteiro."""
 import json
 
+from core import narration
 from core.database import connect
 
 FORMATS = {"lista": "Lista de itens", "destaque": "Produto em destaque", "setup": "Montando um setup"}
@@ -48,6 +49,7 @@ def list_projects() -> list[dict]:
 def delete_project(project_id: int) -> None:
     with connect() as conn:
         conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+    narration.delete_all(project_id)
 
 
 def duplicate_project(project_id: int) -> int:
@@ -59,6 +61,7 @@ def duplicate_project(project_id: int) -> int:
             (project_id,)).lastrowid
         conn.execute("INSERT INTO project_products SELECT ?, product_id, position "
                      "FROM project_products WHERE project_id = ?", (new_id, project_id))
+    narration.copy_all(project_id, new_id)
     return new_id
 
 

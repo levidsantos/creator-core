@@ -1,4 +1,4 @@
-"""Estilo A (apresentação visual): transforma um projeto em MP4 vertical."""
+"""Transforma um projeto em MP4 vertical. Aqui ficam o estilo A e a codificação."""
 import re
 import subprocess
 import tempfile
@@ -8,7 +8,7 @@ from pathlib import Path
 import imageio_ffmpeg
 from PIL import Image, ImageDraw
 
-from core import config
+from core import config, narration, video_dynamic
 from core import product_manager as pm
 from core import project_manager as pj
 from core.database import connect
@@ -18,6 +18,8 @@ FPS = 30
 FADE = 0.4  # duração da transição, em segundos
 MUTED = (139, 144, 150)
 PHOTO_BOX = (80, 500, 1000, 1220)
+STYLES = {"visual": "Apresentação visual", "dinamico": "Dinâmico, com legendas"}
+VOICES = {"gravada": "Minha voz", "piper": "Voz neural (Piper)", "artificial": "Voz do Windows", "nenhuma": "Só legendas"}
 TRANSITIONS = {"fade": "Esmaecer", "slide": "Deslizar", "cut": "Corte seco"}
 
 
@@ -100,7 +102,7 @@ def frames(scenes: list[dict], transition: str):
         total = max(1, round(scene["seconds"] * FPS))
         blend = 0 if previous is None or transition == "cut" else min(round(FADE * FPS), total)
         for index in range(total):
-            frame = draw_frame(scene, index / max(1, total - 1))
+            frame = scene.get("draw", draw_frame)(scene, index / max(1, total - 1))
             if index < blend:
                 t = (index + 1) / (blend + 1)
                 if transition == "fade":
@@ -111,7 +113,7 @@ def frames(scenes: list[dict], transition: str):
                     mixed.paste(frame, (offset, 0))
                     frame = mixed
             yield frame
-        previous = draw_frame(scene, 1)
+        previous = scene.get("draw", draw_frame)(scene, 1)
 
 
 def build_scenes(project: dict, product_seconds: float, show_features: bool) -> list[dict]:
@@ -143,15 +145,26 @@ def duration(scenes: list[dict]) -> float:
 
 
 def encode(scenes, output: Path, transition: str, music: Path | None, volume: float,
-           on_progress=None) -> None:
+           on_progress=None, voice_track: Path | None = None) -> None:
     seconds = duration(scenes)
     total = round(seconds * FPS)
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}",
                "-r", str(FPS), "-i", "-"]
+    tracks = []  # (número da entrada, filtro)
+    if voice_track:
+        command += ["-i", str(voice_track)]
+        tracks.append((1, "anull"))
     if music:
-        command += ["-stream_loop", "-1", "-i", str(music), "-map", "0:v", "-map", "1:a",
-                    "-af", f"volume={volume:.2f},afade=t=out:st={max(0, seconds - 1.5):.2f}:d=1.5",
+        command += ["-stream_loop", "-1", "-i", str(music)]
+        fade = f"afade=t=out:st={max(0, seconds - 1.5):.2f}:d=1.5"
+        tracks.append((len(tracks) + 1, f"volume={volume:.2f},{fade}"))
+    if tracks:
+        chains = [f"[{i}:a]{rule},aresample=48000[a{i}]" for i, rule in tracks]
+        labels = "".join(f"[a{i}]" for i, _ in tracks)
+        mix = (f"{labels}amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[out]"
+               if len(tracks) == 2 else f"{labels}anull[out]")
+        command += ["-filter_complex", ";".join([*chains, mix]), "-map", "0:v", "-map", "[out]",
                     "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-t", f"{seconds:.3f}", "-movflags", "+faststart", str(output)]
@@ -189,17 +202,53 @@ def caption(project: dict, products: list[dict]) -> str:
 
 def render_project(project_id: int, product_seconds: float = 5, transition: str = "fade",
                    show_features: bool = True, music: Path | None = None, volume: float = 0.6,
-                   on_progress=None) -> Path:
+                   on_progress=None, style: str = "visual", voice: str = "nenhuma",
+                   speed: int = 0, piper_voice: str = "") -> Path:
     """Gera a pasta com vídeo, roteiro, legenda e capa, e registra o vídeo."""
     project = pj.get_project(project_id)
-    scenes = build_scenes(project, product_seconds, show_features)
+    with tempfile.TemporaryDirectory() as temp:
+        voice_track = None
+        if style == "dinamico":
+            audio = scene_audio(project, voice, speed, Path(temp), piper_voice)
+            scenes = video_dynamic.build_scenes(project, audio)
+            if audio:
+                voice_track = Path(temp) / "narracao.wav"
+                per_frame = narration.RATE // FPS
+                narration.write_track(
+                    [(s["audio"], round(s["seconds"] * FPS) * per_frame) for s in scenes],
+                    voice_track, int(video_dynamic.LEAD * narration.RATE))
+        else:
+            scenes = build_scenes(project, product_seconds, show_features)
+        return _save(project, scenes, transition, music, volume, on_progress, voice_track, style)
+
+
+def scene_audio(project: dict, voice: str, speed: int, temp: Path,
+                piper_voice: str = "") -> dict[str, Path]:
+    script = pj.load_script(project)
+    if voice == "gravada":
+        found = {s["key"]: narration.find(project["id"], s["key"]) for s in script}
+        audio = {key: path for key, path in found.items() if path}
+        if not audio:
+            raise ValueError("Grave ou envie o áudio de pelo menos uma cena.")
+        return audio
+    if voice == "artificial":
+        return {s["key"]: narration.synthesize(s["text"], temp / f"{s['key']}.wav", speed)
+                for s in script if s["text"].strip()}
+    if voice == "piper":
+        return {s["key"]: narration.synthesize_piper(s["text"], temp / f"{s['key']}.wav", piper_voice, speed)
+                for s in script if s["text"].strip()}
+    return {}
+
+
+def _save(project, scenes, transition, music, volume, on_progress, voice_track, style) -> Path:
+    project_id = project["id"]
     now = datetime.now()
     folder = (config.OUTPUT_DIR / str(now.year) / f"{slug(project['title'])}-{project_id}"
               / now.strftime("%m%d-%H%M%S-%f"))
     folder.mkdir(parents=True)
     video, partial = folder / "video.mp4", folder / "parcial.mp4"
     try:
-        encode(scenes, partial, transition, music, volume, on_progress)
+        encode(scenes, partial, transition, music, volume, on_progress, voice_track)
         partial.replace(video)
     finally:
         partial.unlink(missing_ok=True)
@@ -210,15 +259,16 @@ def render_project(project_id: int, product_seconds: float = 5, transition: str 
     (folder / "roteiro.txt").write_text(
         "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
     (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
-    draw_frame(scenes[1], 0.5).save(folder / "thumbnail.png")
+    scenes[1 % len(scenes)].get("draw", draw_frame)(scenes[1 % len(scenes)], 0.5).save(folder / "thumbnail.png")
     with connect() as conn:
-        conn.execute("INSERT INTO videos (project_id, file_path) VALUES (?, ?)", (project_id, str(video)))
+        conn.execute("INSERT INTO videos (project_id, file_path, style, products) VALUES (?, ?, ?, ?)",
+                     (project_id, str(video), STYLES[style], ", ".join(p["name"] for p in products)))
         conn.execute("UPDATE projects SET status = 'aguardando_revisao' WHERE id = ?", (project_id,))
     return video
 
 
 def latest_video(project_id: int) -> Path | None:
     with connect() as conn:
-        rows = conn.execute("SELECT file_path FROM videos WHERE project_id = ? ORDER BY id DESC",
+        rows = conn.execute("SELECT file_path FROM videos WHERE project_id = ? AND archived = 0 ORDER BY id DESC",
                             (project_id,)).fetchall()
     return next((Path(r["file_path"]) for r in rows if Path(r["file_path"]).exists()), None)
