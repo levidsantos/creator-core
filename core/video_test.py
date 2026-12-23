@@ -68,7 +68,7 @@ def make_frame(photo: Image.Image, title: str, progress: float) -> Image.Image:
     draw = ImageDraw.Draw(layer)
     alpha = int(255 * ease)
     y = 250 + int(40 * (1 - ease))
-    draw.text((WIDTH / 2, 170), "tech_no_radar", font=font(34, "Regular"), fill=(*BLUE, 255), anchor="mm")
+    draw.text((WIDTH / 2, 170), "CreatorCore", font=font(34, "Regular"), fill=(*BLUE, 255), anchor="mm")
     typeface = font(64)
     for line in wrap(title, typeface, 900):
         draw.text((WIDTH / 2, y), line, font=typeface, fill=(*TEXT, alpha), anchor="ma")

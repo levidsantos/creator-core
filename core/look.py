@@ -16,7 +16,7 @@ class Look:
     background: str = "#0f1011"
     text: str = "#e8e9ea"
     accent: str = "#4c9aff"
-    brand: str = "tech_no_radar"
+    brand: str = ""
     text_offset: int = 0  # negativo sobe, positivo desce
     zoom: int = 100  # intensidade do zoom, em %
     transition_seconds: float = 0.4

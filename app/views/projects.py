@@ -5,6 +5,7 @@ from core import product_manager as pm
 from core import project_manager as pj
 from core import script_generator as sg
 from core import video_library as lib
+from core import video_renderer as vr
 from ui import flash, md, show_flash
 from video_section import video_section
 
@@ -28,10 +29,10 @@ def confirm_delete(project: dict) -> None:
 
 
 @st.dialog("Gerar outra versão")
-def confirm_regenerate(project: dict, seed: int, with_price: bool) -> None:
+def confirm_regenerate(project: dict, seed: int, with_price: bool, affiliate: bool) -> None:
     st.write("Isso substitui todo o roteiro, **inclusive as frases que você editou**.")
     if st.button("Substituir roteiro", type="primary"):
-        save_new_script(project, sg.generate(project, pj.get_items(project["id"]), seed, with_price))
+        save_new_script(project, sg.generate(project, pj.get_items(project["id"]), seed, with_price, affiliate))
 
 
 def save_new_script(project: dict, scenes: list[dict]) -> None:
@@ -127,14 +128,21 @@ def script_section(project: dict) -> None:
         st.info("Adicione produtos antes de gerar o roteiro.")
         return
     with_price = st.toggle("Citar o preço cadastrado", key=f"price_{project['id']}")
+    affiliate = st.toggle("Incluir aviso de link de afiliado", key=f"aff_{project['id']}",
+                          value=not scenes or vr.mentions_affiliate(scenes))
+    if not affiliate:
+        st.caption("Desligue só se o conteúdo não tiver link de afiliado nem outra parceria paga.")
     if not scenes:
         if st.button("Gerar roteiro", type="primary"):
-            save_new_script(project, sg.generate(project, items, 0, with_price))
+            save_new_script(project, sg.generate(project, items, 0, with_price, affiliate))
         return
 
     seed = state.get("seed", 0)
-    fresh = sg.generate(project, items, seed, with_price)
+    fresh = sg.generate(project, items, seed, with_price, affiliate)
     wanted = [s["key"] for s in fresh]
+    if vr.mentions_affiliate(scenes) != affiliate:
+        st.info("Clique em **Atualizar** para aplicar a mudança do aviso. "
+                "Se você editou a chamada final, altere o texto dela à mão.")
     if [s["key"] for s in scenes] != wanted:
         st.warning("Os produtos ou a ordem mudaram. Atualize o roteiro.")
     left, right = st.columns(2)
@@ -142,9 +150,9 @@ def script_section(project: dict) -> None:
         save_new_script(project, sg.merge(scenes, fresh))
     if right.button("Gerar outra versão", width="stretch"):
         state["seed"] = seed + 1
-        other = sg.generate(project, items, seed + 1, with_price)
+        other = sg.generate(project, items, seed + 1, with_price, affiliate)
         if any(sg.is_edited(s) for s in scenes):
-            confirm_regenerate(project, seed + 1, with_price)
+            confirm_regenerate(project, seed + 1, with_price, affiliate)
         else:
             save_new_script(project, other)
 

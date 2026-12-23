@@ -1,12 +1,12 @@
-# Tech no Radar Studio
+# CreatorCore
 
-App local para criar e organizar vídeos de afiliado do Mercado Livre para o TikTok.
+App local para criar e organizar vídeos curtos de produtos (afiliados ou não) para redes sociais.
 Roda no seu computador, é gratuito e não usa APIs pagas. **A publicação é sempre manual.**
 
 ## Instalação (Windows 11)
 
 1. Instale o Python 3.11 ou mais novo (python.org), marcando **Add python.exe to PATH**.
-2. Extraia o projeto, por exemplo em `C:\Projetos\tech-no-radar`.
+2. Extraia o projeto, por exemplo em `C:\Projetos\creator-core`.
 3. Dê dois cliques em `iniciar.bat`. A primeira vez precisa de internet para instalar.
 4. O app abre em http://localhost:8501. Para fechar, feche a janela preta.
 
@@ -23,8 +23,8 @@ Depois de instalado funciona sem internet (as vozes Piper são baixadas uma vez,
    Ajustes que você quer reaproveitar podem ser salvos como template.
 6. **Lote:** para gerar vários projetos em fila. Fechar o app esvazia a fila.
 7. **Biblioteca:** aprove, recuse, arquive ou exclua vídeos.
-8. **Calendário:** planeje a data, publique pelo TikTok Studio e marque como publicado.
-9. **Resultados:** digite os números do TikTok e do Mercado Livre e compare formatos e estilos.
+8. **Calendário:** planeje a data, publique na rede social e marque como publicado.
+9. **Resultados:** digite os números da rede social e do programa de afiliados e compare formatos e estilos.
 
 Os arquivos de cada vídeo ficam em `output/ano/projeto/`: `video.mp4`, `roteiro.txt`,
 `legenda.txt` e `thumbnail.png`.
@@ -35,7 +35,8 @@ Tema: menu **⋮** (canto superior direito) > **System**, **Light** ou **Dark**.
 
 - Confira preços e características: o cadastro pode estar desatualizado.
 - Use apenas fotos e músicas que você tem autorização para usar.
-- Mantenha o aviso de link de afiliado e verifique as regras atuais do TikTok e do Mercado Livre.
+- Se houver link de afiliado ou parceria paga, mantenha o aviso, e verifique as regras atuais
+  da rede social e do programa de afiliados.
 
 ## Backups
 

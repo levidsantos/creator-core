@@ -44,3 +44,14 @@ def test_falha_depois_do_video_nao_deixa_pasta(monkeypatch):
     with pytest.raises(OSError):
         vr.render_project(project(), 3)
     assert not list(config.OUTPUT_DIR.rglob("*.mp4")) and get_counts()["videos"] == 0
+
+
+def test_aviso_de_afiliado_e_opcional():
+    pid = project()
+    p, items = pj.get_project(pid), pj.get_items(pid)
+    with_notice = sg.generate(p, items)
+    without = sg.generate(p, items, affiliate=False)
+    assert vr.mentions_affiliate(with_notice) and not vr.mentions_affiliate(without)
+    assert "#publi" in vr.caption(p, items)
+    plain = vr.caption(p, items, False)
+    assert "#publi" not in plain and "afiliado" not in plain and "#setup" in plain

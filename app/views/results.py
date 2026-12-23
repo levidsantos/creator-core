@@ -137,7 +137,7 @@ show_flash()
 tab = st.segmented_control("Seção", ["Visão geral", "Comparar", "Registrar"], default="Visão geral",
                            key="results_tab", label_visibility="collapsed") or "Visão geral"
 if tab == "Registrar":
-    st.caption("Os números são digitados por você, a partir do que o TikTok e o Mercado Livre mostram.")
+    st.caption("Os números são digitados por você, a partir do que a rede social e o programa de afiliados mostram.")
     register()
 elif not (data := results.rows()):
     st.info("Ainda não há números. Salve os de algum vídeo na seção Registrar.")

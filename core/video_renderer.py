@@ -215,12 +215,20 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", pm.fold(text)).strip("-")[:40] or "video"
 
 
-def caption(project: dict, products: list[dict]) -> str:
+def caption(project: dict, products: list[dict], affiliate: bool = True) -> str:
     tags = pm.split_tags(",".join(p["tags"] for p in products))
     hashtags = [f"#{re.sub(r'[^a-z0-9]', '', pm.fold(t))}" for t in tags]
     hashtags = list(dict.fromkeys(h for h in hashtags if len(h) > 1))[:6]
-    return (f"{project['title']}\n\nLink de afiliado na bio: posso ganhar comissão pela compra.\n\n"
-            + " ".join(["#publi", *hashtags]) + "\n")
+    notice = ""
+    if affiliate:
+        notice = "Link de afiliado na bio: posso ganhar comissão pela compra.\n\n"
+        hashtags = ["#publi", *hashtags]
+    return f"{project['title']}\n\n{notice}" + " ".join(hashtags) + "\n"
+
+
+def mentions_affiliate(script: list[dict]) -> bool:
+    """A legenda acompanha o roteiro: só leva o aviso se a chamada final falar em afiliado."""
+    return any(s["key"] == "cta" and "afiliado" in s["text"].lower() for s in script)
 
 
 def render_project(project_id: int, product_seconds: float = 5, transition: str = "fade",
@@ -280,7 +288,8 @@ def _save(project, scenes, transition, music, volume, on_progress, voice_track, 
         script = pj.load_script(project)
         (folder / "roteiro.txt").write_text(
             "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
-        (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
+        (folder / "legenda.txt").write_text(
+            caption(project, products, mentions_affiliate(script)), encoding="utf-8")
         still(scenes[1 % len(scenes)]).save(folder / "thumbnail.png")
         with connect() as conn:
             conn.execute("INSERT INTO videos (project_id, file_path, style, products) VALUES (?, ?, ?, ?)",

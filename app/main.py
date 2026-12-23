@@ -10,7 +10,7 @@ import streamlit as st
 from core import backup
 from core.database import init_db
 
-st.set_page_config(page_title="Tech no Radar Studio", page_icon=":material/radar:", layout="wide")
+st.set_page_config(page_title="CreatorCore", page_icon=":material/movie_creation:", layout="wide")
 
 try:
     backup.auto_backup()  # antes do init_db, para copiar o banco antes de atualizá-lo
@@ -37,4 +37,4 @@ for file, title, url, icon in [
 ]:
     pages.append(st.Page(f"views/{file}.py", title=title, url_path=url, icon=f":material/{icon}:"))
 
-st.navigation({"tech_no_radar": pages}).run()
+st.navigation({"CreatorCore": pages}).run()

@@ -42,7 +42,8 @@ def _product_text(product: dict, opening: str, with_price: bool) -> str:
     return " ".join(p for p in parts if p)
 
 
-def generate(project: dict, products: list[dict], seed: int = 0, with_price: bool = False) -> list[dict]:
+def generate(project: dict, products: list[dict], seed: int = 0, with_price: bool = False,
+             affiliate: bool = True) -> list[dict]:
     """Devolve as cenas. A mesma semente gera sempre o mesmo texto."""
     if not products:
         raise ValueError("Adicione pelo menos um produto ao projeto.")
@@ -70,7 +71,7 @@ def generate(project: dict, products: list[dict], seed: int = 0, with_price: boo
                        _product_text(product, opening, with_price)))
 
     scenes.append(("closing", "Encerramento", None, pick(ONE_CLOSINGS if total == 1 else CLOSINGS)))
-    scenes.append(("cta", "Chamada para ação", None, pick(CTAS) + DISCLOSURE))
+    scenes.append(("cta", "Chamada para ação", None, pick(CTAS) + (DISCLOSURE if affiliate else "")))
     return [{"key": k, "label": label, "product_id": pid, "text": text, "auto": text}
             for k, label, pid, text in scenes]
 

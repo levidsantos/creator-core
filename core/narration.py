@@ -26,9 +26,9 @@ $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pt-BR' } | Select-Object -First 1
 if (-not $v) { exit 3 }
 $s.SelectVoice($v.VoiceInfo.Name)
-$s.Rate = [int]$env:TNR_RATE
-$s.SetOutputToWaveFile($env:TNR_OUT)
-$s.Speak([IO.File]::ReadAllText($env:TNR_TEXT, [Text.Encoding]::UTF8))
+$s.Rate = [int]$env:CC_RATE
+$s.SetOutputToWaveFile($env:CC_OUT)
+$s.Speak([IO.File]::ReadAllText($env:CC_TEXT, [Text.Encoding]::UTF8))
 $s.Dispose()
 """
 
@@ -144,7 +144,7 @@ def synthesize(text: str, output: Path, speed: int = 0) -> Path:
         raise ValueError("A voz artificial usa a voz do Windows e só funciona nele.")
     source = output.with_suffix(".texto")
     source.write_text(spoken(text), encoding="utf-8")
-    env = dict(os.environ, TNR_TEXT=str(source), TNR_OUT=str(output), TNR_RATE=str(speed))
+    env = dict(os.environ, CC_TEXT=str(source), CC_OUT=str(output), CC_RATE=str(speed))
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL],
                             env=env, capture_output=True, timeout=120,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

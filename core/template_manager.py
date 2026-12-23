@@ -12,7 +12,7 @@ DEFAULTS = {
     "voice": "gravada", "speed": 0, "piper_voice": "pt_BR-faber-medium",
     "music": "", "music_volume": 60, "narration_volume": 100,
     "font": "JetBrains Mono", "background": "#0f1011", "text": "#e8e9ea", "accent": "#4c9aff",
-    "brand": "tech_no_radar", "text_offset": 0, "zoom": 100, "transition_seconds": 0.4,
+    "brand": "", "text_offset": 0, "zoom": 100, "transition_seconds": 0.4,
     "animate": True, "progress_bar": True,
 }
 

@@ -132,7 +132,7 @@ for week in weeks:
 
 st.caption(":material/schedule: planejado · :material/check_circle: publicado · "
            ":material/warning: atrasado. Clique em um vídeo para editar. A postagem é feita "
-           "por você, no TikTok Studio.")
+           "por você, na rede social.")
 
 visible = {current for week in weeks for current in week}
 late = [v for v in videos if pub.is_late(v, date.today()) and pub.day_of(v) not in visible]
