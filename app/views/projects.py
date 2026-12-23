@@ -5,6 +5,7 @@ from core import product_manager as pm
 from core import project_manager as pj
 from core import script_generator as sg
 from ui import flash, md, show_flash
+from video_section import video_section
 
 state = st.session_state
 
@@ -160,10 +161,12 @@ def edit_screen(project: dict) -> None:
     if st.button("Voltar para os projetos", icon=":material/arrow_back:"):
         open_project(None)
     st.subheader(md(project["title"]))
-    section = st.segmented_control("Etapa", ["Produtos", "Roteiro", "Dados"], default="Produtos",
+    section = st.segmented_control("Etapa", ["Produtos", "Roteiro", "Vídeo", "Dados"], default="Produtos",
                                    key=f"section_{project['id']}", label_visibility="collapsed")
     if section == "Roteiro":
         script_section(project)
+    elif section == "Vídeo":
+        video_section(project)
     elif section == "Dados":
         with st.form("project_data"):
             title = st.text_input("Título do vídeo *", project["title"])

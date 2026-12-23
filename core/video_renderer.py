@@ -1,0 +1,224 @@
+"""Estilo A (apresentação visual): transforma um projeto em MP4 vertical."""
+import re
+import subprocess
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+import imageio_ffmpeg
+from PIL import Image, ImageDraw
+
+from core import config
+from core import product_manager as pm
+from core import project_manager as pj
+from core.database import connect
+from core.video_test import BACKGROUND, BLUE, HEIGHT, TEXT, WIDTH, font, load_photo, wrap
+
+FPS = 30
+FADE = 0.4  # duração da transição, em segundos
+MUTED = (139, 144, 150)
+PHOTO_BOX = (80, 500, 1000, 1220)
+TRANSITIONS = {"fade": "Esmaecer", "slide": "Deslizar", "cut": "Corte seco"}
+
+
+def text_block(draw, text: str, top: int, height: int, size: int, color, weight="Bold") -> int:
+    """Escreve centralizado, diminuindo a fonte até caber. Devolve onde terminou."""
+    while True:
+        typeface = font(size, weight)
+        lines = []
+        for line in wrap(text, typeface, 920):
+            while typeface.getlength(line) > 920:  # palavra maior que a tela (ex.: link)
+                cut = max(1, int(len(line) * 920 / typeface.getlength(line)) - 1)
+                lines.append(line[:cut])
+                line = line[cut:]
+            lines.append(line)
+        step = int(size * 1.4)
+        if len(lines) * step <= height or size <= 28:
+            break
+        size -= 4
+    for line in lines[: height // step]:
+        draw.text((WIDTH / 2, top), line, font=typeface, fill=color, anchor="ma")
+        top += step
+    return top
+
+
+def base_canvas() -> Image.Image:
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
+    ImageDraw.Draw(canvas).text((WIDTH / 2, 150), "tech_no_radar", font=font(34, "Regular"),
+                                fill=BLUE, anchor="mm")
+    return canvas
+
+
+def text_scene(text: str, size: int, seconds: float) -> dict:
+    canvas = base_canvas()
+    draw = ImageDraw.Draw(canvas)
+    # Mede primeiro numa cópia para centralizar o bloco na vertical.
+    end = text_block(ImageDraw.Draw(canvas.copy()), text, 0, 900, size, TEXT)
+    top = 860 - end // 2
+    end = text_block(draw, text, top, 900, size, TEXT)
+    draw.rectangle((WIDTH / 2 - 60, end + 30, WIDTH / 2 + 60, end + 36), fill=BLUE)
+    return {"canvas": canvas, "photo": None, "seconds": seconds}
+
+
+def product_scene(product: dict, photo: Image.Image, position: str, seconds: float,
+                  zoom_in: bool, show_features: bool) -> dict:
+    canvas = base_canvas()
+    draw = ImageDraw.Draw(canvas)
+    draw.text((WIDTH / 2, 230), position, font=font(32, "Regular"), fill=MUTED, anchor="mm")
+    text_block(draw, product["name"], 285, 200, 58, TEXT)
+    if show_features:
+        lines = [l.strip(" -•*\t") for l in product["features"].splitlines() if l.strip(" -•*\t")]
+        top = PHOTO_BOX[3] + 40
+        for line in lines[:3]:  # no máximo 3, para dar tempo de ler
+            top = text_block(draw, line, top, 90, 34, TEXT, "Regular") + 12
+    return {"canvas": canvas, "photo": photo, "seconds": seconds, "zoom_in": zoom_in}
+
+
+def draw_frame(scene: dict, progress: float) -> Image.Image:
+    frame = scene["canvas"].copy()
+    photo = scene["photo"]
+    if photo is None:
+        return frame
+    width, height = PHOTO_BOX[2] - PHOTO_BOX[0], PHOTO_BOX[3] - PHOTO_BOX[1]
+    amount = progress if scene["zoom_in"] else 1 - progress
+    scale = min(width / photo.width, height / photo.height) * 0.88 * (1 + 0.12 * amount)
+    view_w, view_h = width / scale, height / scale
+    box = ((photo.width - view_w) / 2, (photo.height - view_h) / 2,
+           (photo.width + view_w) / 2, (photo.height + view_h) / 2)
+    card = photo.transform((width, height), Image.Transform.EXTENT, box,
+                           Image.Resampling.BICUBIC, fillcolor="white")
+    mask = Image.new("L", card.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, width, height), radius=32, fill=255)
+    frame.paste(card, PHOTO_BOX[:2], mask)
+    return frame
+
+
+def frames(scenes: list[dict], transition: str):
+    """Gera todos os quadros, misturando o começo de cada cena com o fim da anterior."""
+    previous = None
+    for scene in scenes:
+        total = max(1, round(scene["seconds"] * FPS))
+        blend = 0 if previous is None or transition == "cut" else min(round(FADE * FPS), total)
+        for index in range(total):
+            frame = draw_frame(scene, index / max(1, total - 1))
+            if index < blend:
+                t = (index + 1) / (blend + 1)
+                if transition == "fade":
+                    frame = Image.blend(previous, frame, t)
+                else:
+                    offset = round(WIDTH * (1 - t) ** 2)
+                    mixed = previous.copy()
+                    mixed.paste(frame, (offset, 0))
+                    frame = mixed
+            yield frame
+        previous = draw_frame(scene, 1)
+
+
+def build_scenes(project: dict, product_seconds: float, show_features: bool) -> list[dict]:
+    products = pj.get_items(project["id"])
+    if not products:
+        raise ValueError("Adicione produtos ao projeto.")
+    images = {p["id"]: pm.list_images(p["id"]) for p in products}
+    missing = [p["name"] for p in products if not images[p["id"]]]
+    if missing:
+        raise ValueError("Produtos sem foto: " + ", ".join(missing))
+    script = {s["key"]: s["text"] for s in pj.load_script(project)}
+    if not script.get("closing") or not script.get("cta"):
+        raise ValueError("Gere e salve o roteiro antes de criar o vídeo.")
+
+    scenes = [text_scene(project["title"], 76, 3)]
+    for number, product in enumerate(products):
+        photos = images[product["id"]][:3]
+        for index, (_, path) in enumerate(photos):
+            scenes.append(product_scene(
+                product, load_photo(path), f"{number + 1} de {len(products)}",
+                product_seconds / len(photos), (number + index) % 2 == 0, show_features))
+    scenes.append(text_scene(script["closing"], 66, 3))
+    scenes.append(text_scene(script["cta"], 54, 5))
+    return scenes
+
+
+def duration(scenes: list[dict]) -> float:
+    return sum(max(1, round(s["seconds"] * FPS)) for s in scenes) / FPS
+
+
+def encode(scenes, output: Path, transition: str, music: Path | None, volume: float,
+           on_progress=None) -> None:
+    seconds = duration(scenes)
+    total = round(seconds * FPS)
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}",
+               "-r", str(FPS), "-i", "-"]
+    if music:
+        command += ["-stream_loop", "-1", "-i", str(music), "-map", "0:v", "-map", "1:a",
+                    "-af", f"volume={volume:.2f},afade=t=out:st={max(0, seconds - 1.5):.2f}:d=1.5",
+                    "-c:a", "aac", "-b:a", "192k"]
+    command += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                "-t", f"{seconds:.3f}", "-movflags", "+faststart", str(output)]
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=log)
+        try:
+            for number, frame in enumerate(frames(scenes, transition), start=1):
+                process.stdin.write(frame.tobytes())
+                if on_progress and (number % 15 == 0 or number == total):
+                    on_progress(number / total)
+            process.stdin.close()
+        except OSError:
+            pass  # o FFmpeg fechou antes; o motivo está no log
+        except BaseException:
+            process.kill()  # recarregar a página não deve deixar FFmpeg aberto
+            process.wait()
+            raise
+        if process.wait() != 0:
+            log.seek(0)
+            detail = log.read().decode(errors="replace").strip()[-400:]
+            raise RuntimeError(f"O FFmpeg não conseguiu gerar o vídeo. {detail}")
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", pm.fold(text)).strip("-")[:40] or "video"
+
+
+def caption(project: dict, products: list[dict]) -> str:
+    tags = pm.split_tags(",".join(p["tags"] for p in products))
+    hashtags = [f"#{re.sub(r'[^a-z0-9]', '', pm.fold(t))}" for t in tags]
+    hashtags = list(dict.fromkeys(h for h in hashtags if len(h) > 1))[:6]
+    return (f"{project['title']}\n\nLink de afiliado na bio: posso ganhar comissão pela compra.\n\n"
+            + " ".join(["#publi", *hashtags]) + "\n")
+
+
+def render_project(project_id: int, product_seconds: float = 5, transition: str = "fade",
+                   show_features: bool = True, music: Path | None = None, volume: float = 0.6,
+                   on_progress=None) -> Path:
+    """Gera a pasta com vídeo, roteiro, legenda e capa, e registra o vídeo."""
+    project = pj.get_project(project_id)
+    scenes = build_scenes(project, product_seconds, show_features)
+    now = datetime.now()
+    folder = (config.OUTPUT_DIR / str(now.year) / f"{slug(project['title'])}-{project_id}"
+              / now.strftime("%m%d-%H%M%S-%f"))
+    folder.mkdir(parents=True)
+    video, partial = folder / "video.mp4", folder / "parcial.mp4"
+    try:
+        encode(scenes, partial, transition, music, volume, on_progress)
+        partial.replace(video)
+    finally:
+        partial.unlink(missing_ok=True)
+        if not video.exists():
+            folder.rmdir()
+    products = pj.get_items(project_id)
+    script = pj.load_script(project)
+    (folder / "roteiro.txt").write_text(
+        "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in script) + "\n", encoding="utf-8")
+    (folder / "legenda.txt").write_text(caption(project, products), encoding="utf-8")
+    draw_frame(scenes[1], 0.5).save(folder / "thumbnail.png")
+    with connect() as conn:
+        conn.execute("INSERT INTO videos (project_id, file_path) VALUES (?, ?)", (project_id, str(video)))
+        conn.execute("UPDATE projects SET status = 'aguardando_revisao' WHERE id = ?", (project_id,))
+    return video
+
+
+def latest_video(project_id: int) -> Path | None:
+    with connect() as conn:
+        rows = conn.execute("SELECT file_path FROM videos WHERE project_id = ? ORDER BY id DESC",
+                            (project_id,)).fetchall()
+    return next((Path(r["file_path"]) for r in rows if Path(r["file_path"]).exists()), None)

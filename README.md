@@ -27,6 +27,6 @@ Tema: menu **⋮** (canto superior direito) > **System**, **Light** ou **Dark**.
 - [x] 1. Fundação e dashboard
 - [x] 2. Produtos e coleções
 - [x] 3. Projetos e roteiros
-- [ ] 4. Vídeos (começando por um teste curto de renderização)
+- [ ] 4. Vídeos (4A estilo visual pronto; faltam 4B narração e legendas, 4C templates e lote)
 - [ ] 5. Biblioteca, calendário, resultados e backups
 - [ ] 6. Testes finais e documentação
